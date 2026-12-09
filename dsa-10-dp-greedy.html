@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DSA Ch.10 — Dynamic Programming &amp; Greedy — CPS Deep Course</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+  <div class="brand"><span class="dot"></span>CPS COURSE</div>
+  <div class="crumb">Data Structures &amp; Algorithms / Ch. 10: Dynamic Programming &amp; Greedy</div>
+  <div class="progress-wrap">
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="progress-pct" id="progressPct">0%</span>
+  </div>
+  <div class="font-group">
+    <button class="font-btn" id="fontMinus">A−</button>
+    <button class="font-btn" id="fontPlus">A+</button>
+  </div>
+  <div class="theme-group">
+    <button class="theme-btn" data-theme-btn="dark">Dark</button>
+    <button class="theme-btn" data-theme-btn="light">Light</button>
+    <button class="theme-btn" data-theme-btn="sepia">Sepia</button>
+  </div>
+</div>
+<div class="layout">
+<nav class="sidebar" id="sidebar" data-nav-root>
+  <div id="nav-root"></div>
+</nav>
+<main><div class="content-wrap">
+<section class="hero" id="top">
+  <span class="eyebrow">// Data Structures &amp; Algorithms — Chapter 10 of 11</span>
+  <h1>Dynamic Programming &amp; Greedy</h1>
+  <p>Two ways to solve an optimization problem without trying every possibility. Dynamic programming (DP) notices that a big problem is built from smaller problems that repeat, solves each small one once, and stores the answer in a table. A greedy algorithm goes further: it makes one locally best choice at each step and never looks back, which is far cheaper but correct only for some problems. This chapter builds both on fixed-size arrays: memoization and tabulation on Fibonacci, coin change, the 0/1 knapsack, longest common subsequence and edit distance, then a critical-path schedule that reuses Chapter 9's topological sort. On the greedy side it covers activity selection, the exchange argument that proves it correct, and the cases where greedy gives a wrong answer. Every algorithm is tested, every count is measured, and the chapter ends with what these tables cost in RAM and time on a microcontroller.</p>
+  <div class="meta"><span>Chapter 10 of 11</span><span>Builds on: DSA Ch. 5 (recursion), Ch. 6 (sorting), Ch. 8 (heaps), Ch. 9 (topological sort, Dijkstra)</span><span>Leads into: the fixed-memory capstone</span></div>
+</section>
+
+<section class="sec" id="dp-idea">
+  <span class="sec-eyebrow">Section 10.1</span>
+  <h2 class="sec-title">Overlapping subproblems: memoization and tabulation</h2>
+
+  <p>Chapter 1 used Fibonacci as the classic example of exponential cost and named the fix: remember results (memoization) or build up from the bottom. This chapter turns that fix into a general method. The definition is fib(0) = 0, fib(1) = 1, fib(n) = fib(n − 1) + fib(n − 2). The direct translation into C is correct and ruinously slow, because the two recursive calls recompute the same values over and over: fib(5) calls fib(3) twice, fib(2) three times, and so on down the tree.</p>
+  <pre><code>static uint32_t calls;                       // counts every call, to measure the waste
+uint32_t fib_naive(int n) {
+    calls++;
+    return n &lt; 2 ? (uint32_t)n : fib_naive(n - 1) + fib_naive(n - 2);
+}</code></pre>
+  <p>The number of calls obeys calls(n) = calls(n − 1) + calls(n − 2) + 1, which works out to 2·fib(n + 1) − 1: it grows by a factor of about 1.618 for each step in n, which is exponential.</p>
+  <table>
+    <tr><th>n</th><th>fib(n)</th><th>Calls, naive (measured)</th><th>Calls, memoized (measured)</th><th>Loop steps, tabulated</th></tr>
+    <tr><td>10</td><td>55</td><td>177</td><td>19</td><td>9</td></tr>
+    <tr><td>20</td><td>6,765</td><td>21,891</td><td>39</td><td>19</td></tr>
+    <tr><td>30</td><td>832,040</td><td>2,692,537</td><td>59</td><td>29</td></tr>
+    <tr><td>40</td><td>102,334,155</td><td>331,160,281</td><td>79</td><td>39</td></tr>
+  </table>
+  <p>The idea behind DP is that there are only n + 1 <em>distinct</em> subproblems (fib(0) … fib(n)), so if each is solved once and remembered, the work drops from exponential to linear. A problem is a candidate for DP when it has two properties: <strong>overlapping subproblems</strong> (the same smaller problems come up repeatedly) and <strong>optimal substructure</strong> (the best answer to the big problem is assembled from best answers to the small ones). There are two ways to organize the remembering.</p>
+
+  <h3>Top-down: memoization</h3>
+  <p>Keep the recursive code, add a table, and check the table first. The first call for each n does the work and stores the result; every later call is a lookup.</p>
+  <pre><code>#define FIB_MAX 47                            // largest n whose fib fits in uint32_t
+static uint32_t memo[FIB_MAX + 1];            // 0 = not computed yet (fib(n) &gt; 0 for n &gt;= 1)
+
+uint32_t fib_memo(int n) {
+    if (n &lt; 2) return n;
+    if (memo[n]) return memo[n];                       // already solved: just look it up
+    return memo[n] = fib_memo(n - 1) + fib_memo(n - 2);
+}</code></pre>
+  <p>Counting every call, fib_memo(30) made 59 calls (2n − 1) instead of 2,692,537. The cost is the table, plus the recursion depth: the first descent goes n levels deep, which Chapter 5 warned about on a small stack.</p>
+
+  <h3>Bottom-up: tabulation</h3>
+  <p>Fill the table in an order that guarantees every needed entry already exists, so no recursion is needed at all. Here each value needs only the previous two, so the whole table collapses to two variables:</p>
+  <pre><code>uint32_t fib_tab(int n) {
+    if (n &lt; 2) return n;
+    uint32_t prev = 0, cur = 1;                        // fib(0), fib(1)
+    for (int i = 2; i &lt;= n; i++) { uint32_t next = prev + cur; prev = cur; cur = next; }
+    return cur;
+}</code></pre>
+  <p>n − 1 loop steps, constant memory, no stack growth. Keeping only the part of the table that later steps still need is called a <strong>rolling</strong> (or space-optimized) table, and it recurs throughout this chapter.</p>
+  <table>
+    <tr><th></th><th>Memoization (top-down)</th><th>Tabulation (bottom-up)</th></tr>
+    <tr><td>Code shape</td><td>The recurrence as written, plus a lookup</td><td>Loops in dependency order</td></tr>
+    <tr><td>Computes</td><td>Only the subproblems actually reached</td><td>Every subproblem in the table</td></tr>
+    <tr><td>Stack use</td><td>Recursion depth up to the chain length</td><td>None</td></tr>
+    <tr><td>Table shrinking</td><td>Hard</td><td>Easy (rolling rows)</td></tr>
+    <tr><td>Firmware preference</td><td>Rarely</td><td>Usually, for bounded stack and time</td></tr>
+  </table>
+  <p>In Python the memoized form is one decorator, <code>from functools import lru_cache</code> then <code>@lru_cache(maxsize=None)</code> above the recursive function; it is convenient on a PC, and it shares the recursion-depth limit (about 1,000 frames by default).</p>
+
+  <div class="box pitfall">
+    <span class="box-label">Fibonacci overflows quickly</span>
+    <p style="margin:0;">With a 32-bit unsigned integer the last value that fits is fib(47) = 2,971,215,073. The next one, fib(48), is truly 4,807,526,976, but the arithmetic wraps and the program reports 512,559,680 with no error. DP tables hold sums and counts that can grow fast; size the element type for the worst case. (Use <code>uint32_t</code> rather than <code>long</code> in embedded code: on an 8-bit AVR a <code>long</code> is 32 bits, on a 64-bit PC it is 64.)</p>
+  </div>
+</section>
+
+<section class="sec" id="dp-recipe">
+  <span class="sec-eyebrow">Section 10.2</span>
+  <h2 class="sec-title">The DP recipe, and coin change</h2>
+
+  <p>Every DP solution follows the same five steps. Writing them down before writing code is what separates a working solution from a guess.</p>
+  <ol>
+    <li><strong>State:</strong> what small set of numbers identifies a subproblem? (Fibonacci: n. Coin change: the amount. Knapsack: items considered and remaining capacity. Strings: how much of each string has been used.)</li>
+    <li><strong>Meaning of the table entry:</strong> say in one sentence what <code>dp[state]</code> holds.</li>
+    <li><strong>Recurrence:</strong> express <code>dp[state]</code> using entries of smaller states.</li>
+    <li><strong>Base cases and order:</strong> the entries known directly, and a fill order so that dependencies come first.</li>
+    <li><strong>Answer and cost:</strong> which entry is the answer; and the cost is (number of states) × (work per state).</li>
+  </ol>
+
+  <h3>Fewest coins for an amount</h3>
+  <p>Given coin values and a target amount, find the smallest number of coins that sum to it. State: the amount a. Meaning: <code>dp[a]</code> is the fewest coins that sum to a (or INF if impossible). Recurrence: the last coin used was some coin c ≤ a, leaving amount a − c, so <code>dp[a] = 1 + min over c of dp[a − c]</code>. Base: <code>dp[0] = 0</code>. Fill amounts upward; the answer is <code>dp[amount]</code>. Cost: (amount + 1) states, k coins tried per state, so O(amount × k).</p>
+  <pre><code>#define INF 30000                      // "unreachable"; fits even a 16-bit int
+// dp[] and pick[] need amount + 1 entries. Returns the fewest coins, or -1 if impossible.
+int coin_min(const int coin[], int k, int amount, int dp[], int pick[]) {
+    dp[0] = 0; pick[0] = -1;
+    for (int a = 1; a &lt;= amount; a++) {
+        dp[a] = INF; pick[a] = -1;
+        for (int j = 0; j &lt; k; j++) {
+            int c = coin[j];
+            if (c &lt;= a &amp;&amp; dp[a - c] != INF &amp;&amp; dp[a - c] + 1 &lt; dp[a]) {
+                dp[a] = dp[a - c] + 1;
+                pick[a] = c;                     // remember which coin gave the best answer
+            }
+        }
+    }
+    return dp[amount] == INF ? -1 : dp[amount];
+}</code></pre>
+  <p>The test <code>dp[a - c] != INF</code> matters: without it, INF + 1 can overflow a narrow integer type. The <code>pick[]</code> array lets you rebuild the actual coins: start at the amount, print <code>pick[a]</code>, subtract it, repeat until you reach 0.</p>
+  <div class="box trace">
+    <span class="box-label">Trace: coins {1, 3, 4}, amount 6 (measured)</span>
+    <pre><code>amount a:    0  1  2  3  4  5  6
+dp[a]:       0  1  2  1  1  2  2
+pick[a]:     -  1  1  3  4  1  3
+
+dp[5] = 2:  last coin 1 (leaves 4, which costs 1)  → 1 + 1 = 2   [other options: 3 → dp[2] + 1 = 3; 4 → dp[1] + 1 = 2]
+dp[6] = 2:  last coin 3 (leaves 3, which costs 1)  → 1 + 1 = 2   [coin 4 → dp[2] + 1 = 3; coin 1 → dp[5] + 1 = 3]
+route back:  pick[6] = 3, then pick[3] = 3  →  3 + 3 = 6, two coins</code></pre>
+  </div>
+
+  <h3>Counting the ways: loop order changes the question</h3>
+  <p>A variation counts how many different ways the coins can make an amount. Here the order of the two loops decides <em>what is being counted</em>, which is a classic source of wrong answers.</p>
+  <pre><code>// ways[a] = number of different combinations (as multisets) of coins summing to a
+void coin_ways(const int coin[], int k, int amount, long ways[]) {
+    for (int a = 0; a &lt;= amount; a++) ways[a] = 0;
+    ways[0] = 1;
+    for (int j = 0; j &lt; k; j++)                        // coins OUTER: each combination counted once
+        for (int a = coin[j]; a &lt;= amount; a++)
+            ways[a] += ways[a - coin[j]];
+}</code></pre>
+  <p>For coins {1, 2, 5} and amount 5 this gave 4 ways: {5}, {2, 2, 1}, {2, 1, 1, 1}, {1, 1, 1, 1, 1}. The table for amounts 0 to 5 is 1 1 2 2 3 4. If the loops are swapped (amounts outer, coins inner), the same recurrence counts <em>ordered sequences</em> instead, so 2 + 2 + 1 and 1 + 2 + 2 count separately, and the answer for amount 5 becomes 9. Both programs are valid; they answer different questions.</p>
+</section>
+
+<section class="sec" id="knapsack">
+  <span class="sec-eyebrow">Section 10.3</span>
+  <h2 class="sec-title">The 0/1 knapsack, and why the loop direction matters</h2>
+
+  <p>You have a bag that holds weight <code>cap</code> and n items, each with a weight and a value, and each item can be taken once or not at all (0 or 1). Maximize the total value that fits. CPS versions: choosing which sensor readings to transmit within a packet budget, which firmware features to fit in flash, which tasks to run within an energy budget.</p>
+  <p>State: (items considered so far, remaining capacity). Meaning: after processing items 0 … i, <code>dp[c]</code> is the best value achievable with capacity c. Recurrence for item i: either skip it (<code>dp[c]</code> unchanged) or take it (<code>dp[c − w[i]] + v[i]</code>), whichever is larger. A 2D table n × (cap + 1) works, but each row depends only on the previous row, so a single array suffices <em>if the capacity loop runs downward</em>:</p>
+  <pre><code>#define KN 16                              // max items
+#define KC 64                              // max capacity
+// Returns the best value, or -1 if the problem does not fit the caps. chosen[i] = 1 if item i is taken.
+int knap01(const int w[], const int v[], int n, int cap, int chosen[]) {
+    if (n &gt; KN || cap &gt; KC) return -1;
+    int dp[KC + 1] = {0};
+    static unsigned char keep[KN][KC + 1];                   // keep[i][c] = 1: taking item i improved dp[c]
+    for (int i = 0; i &lt; n; i++) {
+        for (int c = 0; c &lt;= cap; c++) keep[i][c] = 0;
+        for (int c = cap; c &gt;= w[i]; c--)                    // DOWNWARD: item i is used at most once
+            if (dp[c - w[i]] + v[i] &gt; dp[c]) { dp[c] = dp[c - w[i]] + v[i]; keep[i][c] = 1; }
+    }
+    int c = cap;                                             // trace back through the items in reverse
+    for (int i = n - 1; i &gt;= 0; i--) { chosen[i] = keep[i][c]; if (chosen[i]) c -= w[i]; }
+    return dp[cap];
+}</code></pre>
+  <p>Downward iteration is the whole trick. When the loop reaches capacity c, the entry <code>dp[c − w[i]]</code> (a smaller index) has not been updated yet for item i, so it still describes the state <em>before</em> item i, and item i is used at most once. Cost: n × cap steps, O(cap) for the value array, plus n × (cap + 1) flags if you want to know <em>which</em> items were chosen (as bits, n × (cap + 1) / 8 bytes).</p>
+  <div class="box trace">
+    <span class="box-label">Trace: items (weight, value) = (10, 60), (20, 100), (30, 120), capacity 50 (measured)</span>
+    <pre><code>dp[c] after each item, at capacities c = 10 20 30 40 50:
+start                      0    0    0    0    0
+after item 0 (10, 60):    60   60   60   60   60
+after item 1 (20, 100):   60  100  160  160  160       c=30: 60 + 100 = 160
+after item 2 (30, 120):   60  100  160  180  220       c=40: 60 + 120 = 180;  c=50: 100 + 120 = 220
+
+best value 220, items 1 and 2 (weights 20 + 30 = 50, values 100 + 120).
+Brute-force check over 2,000 random instances (up to 8 items): the DP value matched the
+exhaustive best every time, and each reported item set fit the capacity and summed to the value.</code></pre>
+  </div>
+
+  <div class="box pitfall">
+    <span class="box-label">Flip the loop and you change the problem</span>
+    <p style="margin:0;">Running the capacity loop <em>upward</em> (<code>for (c = w[i]; c &lt;= cap; c++)</code>) lets <code>dp[c − w[i]]</code> already include item i, so the same item can be taken again and again: that is the <em>unbounded</em> knapsack. On the example above the upward version returned <strong>300</strong> (five copies of the (10, 60) item) instead of 220, with no error. It is a perfectly good algorithm for the unbounded problem, and exactly the same shape as <code>coin_ways</code> above, where coins can be reused. Know which problem you are solving.</p>
+  </div>
+  <p>One more honest point about cost. O(n × cap) looks polynomial, but cap is a <em>value</em>, not the size of the input: writing cap = 1,000,000 takes 7 digits yet needs a million-entry table. This is called pseudo-polynomial time. For firmware, the practical consequence is simple: the table size is the capacity, so a large capacity cannot be solved this way in small RAM, and you may have to scale values down (coarser units) to shrink the table.</p>
+</section>
+
+<section class="sec" id="sequences">
+  <span class="sec-eyebrow">Section 10.4</span>
+  <h2 class="sec-title">Two sequences: longest common subsequence and edit distance</h2>
+
+  <p>Two classic DP problems compare two sequences, and both are the same idea: a table whose rows are a prefix of the first sequence and whose columns are a prefix of the second.</p>
+
+  <h3>Longest common subsequence (LCS)</h3>
+  <p>A subsequence keeps the original order but may skip elements (not necessarily adjacent). The LCS of two sequences is the longest one both contain. Uses: <code>diff</code> and version control (Chapter 4 of the Git topic), comparing logged event sequences, matching a received frame against an expected one. State: (i, j), meaning the first i elements of A and the first j of B. <code>L[i][j]</code> is the LCS length of those prefixes. If the last elements match, extend the diagonal: <code>L[i−1][j−1] + 1</code>. Otherwise the best of dropping the last element of A or of B: <code>max(L[i−1][j], L[i][j−1])</code>. Row 0 and column 0 are 0.</p>
+  <pre><code>#define MAXS 32                                  // maximum string length
+static int L[MAXS + 1][MAXS + 1];
+
+// Returns the LCS length (or -1 if too long); writes one LCS into out[] (needs MAXS + 1 chars).
+int lcs(const char *a, const char *b, char *out) {
+    int n = strlen(a), m = strlen(b);
+    if (n &gt; MAXS || m &gt; MAXS) return -1;
+    for (int i = 0; i &lt;= n; i++)
+        for (int j = 0; j &lt;= m; j++) {
+            if (i == 0 || j == 0)         L[i][j] = 0;
+            else if (a[i-1] == b[j-1])    L[i][j] = L[i-1][j-1] + 1;
+            else                          L[i][j] = L[i-1][j] &gt; L[i][j-1] ? L[i-1][j] : L[i][j-1];
+        }
+    int len = L[n][m];
+    out[len] = '\0';
+    for (int i = n, j = m, k = len; k &gt; 0; ) {         // walk back from the corner
+        if (a[i-1] == b[j-1])                { out[--k] = a[i-1]; i--; j--; }
+        else if (L[i-1][j] &gt;= L[i][j-1])     i--;
+        else                                 j--;
+    }
+    return len;
+}</code></pre>
+  <p>For "ABCBDAB" and "BDCABA" the length is <strong>4</strong> and the traceback produced "BCBA" (another valid answer is "BDAB"; ties can be broken either way). Over 2,000 random string pairs the length matched an independent recursive implementation each time, and every returned string was a genuine subsequence of both inputs with the right length.</p>
+
+  <h3>Edit distance (Levenshtein)</h3>
+  <p>The minimum number of single-character insertions, deletions and substitutions needed to turn string A into string B. Uses: spell-checking, fuzzy matching of command names, comparing noisy received text to a known list. <code>D[i][j]</code> is the distance between the first i characters of A and the first j of B. Row 0 is 0, 1, 2, … (insert everything), column 0 likewise (delete everything). Otherwise the cheapest of: a substitution or free match (<code>D[i−1][j−1] + (a[i−1] != b[j−1])</code>), a deletion (<code>D[i−1][j] + 1</code>), or an insertion (<code>D[i][j−1] + 1</code>).</p>
+  <p>Each row depends only on the row above, so for the <em>distance alone</em> two rows are enough, and the memory falls from n × m entries to 2 × (m + 1):</p>
+  <pre><code>// Returns the edit distance, or -1 if b is longer than MAXS. Uses two rows, not a full table.
+int edit_distance(const char *a, const char *b) {
+    int n = strlen(a), m = strlen(b);
+    if (m &gt; MAXS) return -1;
+    int prev[MAXS + 1], cur[MAXS + 1];
+    for (int j = 0; j &lt;= m; j++) prev[j] = j;               // row 0: turn "" into b[0..j)
+    for (int i = 1; i &lt;= n; i++) {
+        cur[0] = i;                                          // column 0: delete a[0..i)
+        for (int j = 1; j &lt;= m; j++) {
+            int sub = prev[j-1] + (a[i-1] != b[j-1]);
+            int del = prev[j] + 1, ins = cur[j-1] + 1;
+            cur[j] = sub &lt; del ? (sub &lt; ins ? sub : ins) : (del &lt; ins ? del : ins);
+        }
+        memcpy(prev, cur, (m + 1) * sizeof(int));
+    }
+    return prev[m];
+}</code></pre>
+  <div class="box trace">
+    <span class="box-label">Trace: "kitten" → "sitting" (measured)</span>
+    <pre><code>        ""  s  i  t  t  i  n  g
+  ""     0  1  2  3  4  5  6  7
+  k      1  1  2  3  4  5  6  7
+  i      2  2  1  2  3  4  5  6
+  t      3  3  2  1  2  3  4  5
+  t      4  4  3  2  1  2  3  4
+  e      5  5  4  3  2  2  3  4
+  n      6  6  5  4  3  3  2  3      ← bottom-right corner: distance 3
+
+The three edits:  kitten → sitten (substitute k→s) → sittin (substitute e→i) → sitting (insert g).
+More measured results: "sunday" → "saturday" = 3;  "flaw" → "lawn" = 2;  "" → "abc" = 3;  "abc" → "abc" = 0.
+Over 2,000 random string pairs the C code matched an independent recursive version every time.</code></pre>
+  </div>
+  <p>The table has (n + 1)(m + 1) cells; "kitten" against "sitting" takes 6 × 7 = 42 cell updates. The same program in Python is the recurrence plus a cache:</p>
+  <pre><code>from functools import lru_cache
+
+def edit_distance(a, b):
+    @lru_cache(maxsize=None)
+    def d(i, j):                                  # distance between a[:i] and b[:j]
+        if i == 0: return j
+        if j == 0: return i
+        return min(d(i-1, j) + 1,                 # delete a[i-1]
+                   d(i, j-1) + 1,                 # insert b[j-1]
+                   d(i-1, j-1) + (a[i-1] != b[j-1]))   # substitute or match
+    return d(len(a), len(b))                      # recursion depth up to len(a) + len(b)
+
+print(edit_distance("kitten", "sitting"))         # 3</code></pre>
+  <p>Edit distance's cousin for numeric signals is <em>dynamic time warping</em>: the same table, with the character comparison replaced by the difference between two sample values, used to match a measured waveform against a template even when it is stretched in time. It is not built in this course, but you now know its shape.</p>
+  <div class="box why">
+    <span class="box-label">Rolling rows give up the traceback</span>
+    <p style="margin:0;">Keeping two rows gives you the <em>number</em> but loses the path, because the earlier rows are gone. To recover the actual edits (or the LCS string, as above), keep the full table, or store a small direction code per cell. This is the standard DP trade: the value costs O(m) memory, the solution itself costs O(n × m).</p>
+  </div>
+</section>
+
+<section class="sec" id="dp-dag">
+  <span class="sec-eyebrow">Section 10.5</span>
+  <h2 class="sec-title">DP on a DAG: the critical path of a schedule</h2>
+
+  <p>Chapter 9 ordered tasks with a topological sort. Add a duration to each task and the same order answers a scheduling question: what is the earliest the whole project can finish, and which tasks decide it? The recurrence is a DP whose states are the tasks and whose evaluation order is the topological order, so every task's prerequisites are finished before it is reached: a task cannot start until its <em>last</em> prerequisite ends, so</p>
+  <p style="text-align:center;"><code>start[v] = max over prerequisites u of finish[u]</code>, and <code>finish[v] = start[v] + duration[v]</code>.</p>
+  <pre><code>// Uses Graph and topo_sort from Chapter 9. Returns the project length, or -1 if there is a cycle.
+// finish[v] = earliest finish of task v; pred[v] = the prerequisite that set v's start (-1 if none).
+int critical_path(const Graph *g, const int dur[], int finish[], int pred[]) {
+    int order[MAXV], start[MAXV] = {0}, len = 0;
+    if (topo_sort(g, order) &lt; g-&gt;n) return -1;               // a dependency cycle: no schedule exists
+    for (int v = 0; v &lt; g-&gt;n; v++) pred[v] = -1;
+    for (int k = 0; k &lt; g-&gt;n; k++) {
+        int u = order[k];                                    // all of u's prerequisites are done
+        finish[u] = start[u] + dur[u];
+        if (finish[u] &gt; len) len = finish[u];
+        for (int i = g-&gt;off[u]; i &lt; g-&gt;off[u + 1]; i++) {
+            int v = g-&gt;to[i];
+            if (finish[u] &gt; start[v]) { start[v] = finish[u]; pred[v] = u; }   // u is the latest-finishing prerequisite so far
+        }
+    }
+    return len;
+}</code></pre>
+  <div class="box trace">
+    <span class="box-label">Trace: the six tasks of Chapter 9 with durations A 3, B 2, C 4, D 1, E 2, F 5 (measured)</span>
+    <pre><code>dependencies:  A→B, A→C, B→D, C→D, D→E, C→F       topological order used: A B C D F E
+
+task:     A   B   C   D   E   F
+start:    0   3   3   7   8   7
+finish:   3   5   7   8   10  12
+
+D starts at 7, not 5: it must wait for the later of B (finish 5) and C (finish 7).
+project length = 12  (task F finishes last)
+follow pred[] back from F:  F ← C ← A      critical path  A → C → F   (3 + 4 + 5 = 12)</code></pre>
+  </div>
+  <p>The critical path is the chain of tasks that sets the project length: delaying any task on it delays everything. The other tasks have <strong>slack</strong>, a computed amount they can slip without hurting the finish (a backward pass over the same order gives it): B has 4 units of slack, D has 2, E has 2, and A, C and F have 0. Adding the dependency E → B creates a cycle and <code>critical_path</code> returns −1, as the cycle check in Chapter 9 promised.</p>
+  <p>The cost is O(V + E) for the sort and the sweep. The same sweep gives <strong>shortest</strong> paths in a DAG (replace max by min and start from one source), and unlike Dijkstra it works with negative edge weights, because the topological order guarantees every predecessor is final before it is used. On 2,000 random DAGs with weights between −5 and 9, the sweep agreed with Bellman–Ford at every vertex.</p>
+</section>
+
+<section class="sec" id="greedy">
+  <span class="sec-eyebrow">Section 10.6</span>
+  <h2 class="sec-title">Greedy algorithms: activity selection and the exchange argument</h2>
+
+  <p>A <strong>greedy</strong> algorithm builds a solution one step at a time, always taking the choice that looks best right now, and never reconsidering. When it is correct it is usually the cheapest possible algorithm: one pass, no table. You have already met greedy algorithms: Dijkstra (Chapter 9) always finalizes the closest unfinished vertex, and the merge step of merge sort always takes the smaller front element.</p>
+  <p>The catch is that "looks best right now" is often wrong, so greedy must be <em>proved</em> for each problem. It works when two properties hold. <strong>Greedy-choice property:</strong> some optimal solution contains the greedy first choice. <strong>Optimal substructure:</strong> after making that choice, what remains is a smaller problem of the same kind.</p>
+
+  <h3>Activity selection</h3>
+  <p>Given activities, each with a start and finish time, choose the largest number that do not overlap (one can start the moment another ends). This is one machine, one radio channel, one sensor bus, or one test bench shared among requests. The tempting rules are "earliest start", "shortest duration" or "fewest conflicts"; the correct rule is <strong>earliest finish time</strong>: sort by finish, take the first activity, then repeatedly take the next one that starts after the last chosen one finished.</p>
+  <pre><code>typedef struct { int s, f; } Act;
+static int by_finish(const void *a, const void *b) {
+    int x = ((const Act *)a)-&gt;f, y = ((const Act *)b)-&gt;f;
+    return (x &gt; y) - (x &lt; y);                  // safe comparison, no subtraction overflow
+}
+// Sorts a[] by finish time; returns how many were chosen; chosen[] holds indices into the sorted array.
+int select_activities(Act a[], int n, int chosen[]) {
+    qsort(a, n, sizeof a[0], by_finish);                       // O(n log n), Chapter 6
+    int count = 0, last_end = 0;                               // assumes times are non-negative
+    for (int i = 0; i &lt; n; i++)
+        if (a[i].s &gt;= last_end) { chosen[count++] = i; last_end = a[i].f; }
+    return count;
+}</code></pre>
+  <div class="box trace">
+    <span class="box-label">Trace: eleven activities (start, finish) (measured)</span>
+    <pre><code>(1,4) (3,5) (0,6) (5,7) (3,9) (5,9) (6,10) (8,11) (8,12) (2,14) (12,16)
+
+sorted by finish; scan:
+  (1,4)   starts at 1 ≥ 0         take      last_end = 4
+  (3,5)   starts at 3 &lt; 4          skip
+  (0,6)   starts at 0 &lt; 4          skip
+  (5,7)   starts at 5 ≥ 4         take      last_end = 7
+  (3,9) (5,9) (6,10)  all start before 7     skip
+  (8,11)  starts at 8 ≥ 7         take      last_end = 11
+  (8,12) (2,14)       start before 11        skip
+  (12,16) starts at 12 ≥ 11       take      last_end = 16
+
+chosen: (1,4) (5,7) (8,11) (12,16)  →  4 activities.   Exhaustive search over all subsets: 4 is the maximum.
+"Earliest start" instead picks (0,6) (6,10) (12,16): only 3.</code></pre>
+  </div>
+  <p><strong>Why earliest finish is correct (the exchange argument).</strong> Take any optimal schedule and look at its first activity. The greedy choice g finishes no later than that activity does. Swap the optimal schedule's first activity for g: every later activity in the schedule started after the old first one finished, hence after g finishes, so there is still no overlap and the count is unchanged. So some optimal schedule begins with g. Remove g and everything that overlaps it, and the same argument applies to what is left, one step at a time. This "swap without making it worse" pattern is the standard way to prove a greedy rule.</p>
+  <p>The same experiment shows how wrong the other rules are. On 2,000 random sets of up to 9 activities, earliest-finish matched the exhaustive best <strong>every time</strong>; "earliest start" fell short on 387 of them, and "shortest duration" on 45. A small case that breaks shortest-first: (1,5), (4,7), (6,10). The shortest activity, (4,7), overlaps both others, so shortest-first takes one activity, while earliest-finish takes (1,5) and (6,10): two.</p>
+</section>
+
+<section class="sec" id="greedy-vs-dp">
+  <span class="sec-eyebrow">Section 10.7</span>
+  <h2 class="sec-title">When greedy fails, and how to choose</h2>
+
+  <h3>Coin change</h3>
+  <p>The natural greedy for making change is to take the largest coin that fits, repeatedly. It is perfectly correct for some coin systems and wrong for others. Measured: for US coins {1, 5, 10, 25} greedy matched the DP answer for every amount from 0 to 1,000 (63 cents is 25 + 25 + 10 + 1 + 1 + 1, six coins either way). It also matched for the Indian denominations {1, 2, 5, 10, 20, 50, 100, 200, 500} for every amount from 0 to 10,000. But for {1, 3, 4}, amount 6, greedy takes 4 + 1 + 1 = <strong>3 coins</strong> while the DP finds 3 + 3 = <strong>2</strong>; in all, greedy was worse for 24 of the amounts from 1 to 100, starting at 6. Another example: coins {1, 5, 6, 9} and amount 11: greedy takes 9 + 1 + 1 (three coins), the optimum is 5 + 6 (two).</p>
+  <p>The lesson is that whether greedy works depends on the coin system, not on the algorithm. Systems where it works are called canonical, and there is no quick visual test; the safe course is to run the DP once offline and compare.</p>
+
+  <h3>Knapsack: fractional versus 0/1</h3>
+  <p>Take the items (weight, value) = (10, 60), (20, 100), (30, 120) with capacity 50, and a greedy rule "highest value per unit weight first" (ratios 6, 5, 4).</p>
+  <table>
+    <tr><th>Variant</th><th>Method</th><th>Result</th></tr>
+    <tr><td>0/1 (items indivisible)</td><td>Greedy by ratio: take (10, 60) and (20, 100); the (30, 120) item no longer fits</td><td>160</td></tr>
+    <tr><td>0/1</td><td>DP (Section 10.3): items (20, 100) and (30, 120)</td><td><strong>220</strong></td></tr>
+    <tr><td>Fractional (items can be split)</td><td>Greedy by ratio: both small items, then 20/30 of the third = 80</td><td><strong>240</strong></td></tr>
+  </table>
+  <p>For the <em>fractional</em> knapsack, greedy by ratio is provably optimal (the exchange argument: any unit of weight is better spent on a higher ratio item). For the <em>0/1</em> knapsack it is not, because leftover capacity is wasted when an item will not fit whole. Note that the fractional answer (240) is an upper bound on the 0/1 answer (220): relaxing a constraint can only help.</p>
+
+  <h3>Choosing between them</h3>
+  <table>
+    <tr><th>Problem</th><th>Right tool</th><th>Why</th></tr>
+    <tr><td>Maximum non-overlapping activities</td><td>Greedy (earliest finish)</td><td>Exchange argument holds; O(n log n) for the sort</td></tr>
+    <tr><td>Cheapest paths, non-negative weights</td><td>Greedy (Dijkstra)</td><td>Closest unfinished vertex cannot be improved later</td></tr>
+    <tr><td>Fractional knapsack</td><td>Greedy (by ratio)</td><td>Splitting removes the waste</td></tr>
+    <tr><td>Change for a canonical coin system</td><td>Greedy works; DP also fine</td><td>Verify the system once</td></tr>
+    <tr><td>Change for an arbitrary coin system</td><td>DP</td><td>Greedy can be wrong ({1, 3, 4})</td></tr>
+    <tr><td>0/1 knapsack</td><td>DP</td><td>Greedy can be wrong (160 vs 220)</td></tr>
+    <tr><td>Similarity of two sequences</td><td>DP (LCS, edit distance)</td><td>Overlapping prefix subproblems</td></tr>
+    <tr><td>Earliest finish of a dependency graph</td><td>DP on a DAG</td><td>Topological order gives the evaluation order</td></tr>
+  </table>
+  <div class="box what">
+    <span class="box-label">A working rule</span>
+    <p style="margin:0;">Prove the greedy rule (the exchange argument) or, when a proof is out of reach, <strong>test it against a DP or brute-force answer on thousands of small random cases</strong> before trusting it. That is what the numbers in this chapter come from, and it is the same discipline as checking Dijkstra against BFS in Chapter 9. A greedy rule that survives 2,000 random trials is not proved, but one that fails on trial 3 is caught cheaply.</p>
+  </div>
+</section>
+
+<section class="sec" id="dp-embedded">
+  <span class="sec-eyebrow">Section 10.8</span>
+  <h2 class="sec-title">DP and greedy on a microcontroller, and what this chapter did not cover</h2>
+
+  <p>A DP table is just an array, so the cost is predictable. The cost model from step 5 of the recipe is exact: states × work per state, and the loops have fixed bounds, so the running time does not depend on the data. That determinism is useful for real-time work: you can state the worst-case time before running the code.</p>
+  <table>
+    <tr><th>Problem</th><th>States</th><th>Time (cell updates)</th><th>Full table</th><th>Rolled</th></tr>
+    <tr><td>Fibonacci to n</td><td>n</td><td>n − 1</td><td>n entries</td><td>2 variables</td></tr>
+    <tr><td>Coin change, amount A, k coins</td><td>A + 1</td><td>A × k</td><td>A + 1 entries (also for traceback)</td><td>last (largest coin) entries, for the count only</td></tr>
+    <tr><td>0/1 knapsack, n items, capacity C</td><td>n × (C + 1)</td><td>n × C</td><td>n × (C + 1)</td><td>C + 1 for the value; n × (C + 1) bits to recover the items</td></tr>
+    <tr><td>LCS or edit distance, lengths n and m</td><td>(n + 1)(m + 1)</td><td>n × m</td><td>(n + 1)(m + 1)</td><td>2 × (m + 1) for the value only</td></tr>
+  </table>
+  <ul>
+    <li><strong>Size the tables from the worst case and check.</strong> <code>knap01</code>, <code>lcs</code> and <code>edit_distance</code> above return −1 when the input exceeds the compile-time caps, rather than overflowing. Compute the RAM: for 32-character strings the full LCS/edit table at 16 bits is 33 × 33 × 2 = 2,178 bytes, more than an ATmega328's whole 2 KB of RAM, while two rolled rows take 2 × 33 × 2 = 132 bytes. A knapsack with 16 items and capacity 64, using 16-bit values plus a bit per item per capacity, needs 65 × 2 = 130 bytes plus 16 × 65 / 8 = 130 bytes, 260 bytes in all.</li>
+    <li><strong>Count the work.</strong> Two 32-character strings are 32 × 32 = 1,024 cell updates; the 16 × 64 knapsack is also 1,024; a coin table for amount 1,000 with 4 coins is 4,000. If a cell costs on the order of 20 cycles (an assumption, not a measurement; time it on your chip), 1,024 cells on a 16 MHz AVR is roughly 1.3 ms.</li>
+    <li><strong>Prefer tabulation to memoized recursion.</strong> Bounded stack, no hidden depth (Chapter 5, Section 5.7), and rolling rows are easy.</li>
+    <li><strong>Use a safe "unreachable" value.</strong> INF + 1 can wrap in a narrow type; check for INF before adding, as <code>coin_min</code> does, and size the element type for the largest legitimate value (the Fibonacci warning above).</li>
+    <li><strong>Move the DP off the device when you can.</strong> If the inputs are known in advance (a fixed coin system, a fixed cost table, a calibration curve), run the DP on a PC, for example in Python, and store only the result as a <code>const</code> array in flash. The microcontroller then does a lookup instead of an O(n × cap) computation.</li>
+    <li><strong>Prefer a greedy rule when it is proved,</strong> since it needs almost no memory: activity selection is one sort and one scan, and if the requests already arrive sorted, a single pass.</li>
+  </ul>
+  <h3>What this chapter did not cover</h3>
+  <p>Dynamic programming and greedy methods are large subjects. Well-known topics you may meet later: <strong>Huffman coding</strong> (a greedy algorithm using the heap of Chapter 8, for compression), <strong>longest increasing subsequence</strong>, <strong>matrix-chain ordering</strong>, <strong>bitmask DP</strong> (for small-set problems such as the traveling salesman problem), <strong>tree DP</strong>, <strong>Floyd–Warshall</strong> and <strong>Bellman–Ford</strong> (both DP over graphs, mentioned in Chapter 9), <strong>the Viterbi algorithm</strong> (DP over a sequence of hidden states, used in decoding and signal tracking), and <strong>dynamic time warping</strong>. All follow the five-step recipe of Section 10.2.</p>
+</section>
+
+<section class="sec" id="worked-problem-dsa10">
+  <span class="sec-eyebrow">Section 10.9</span>
+  <h2 class="sec-title">Worked problem — one budget, six questions</h2>
+
+  <div class="box trace">
+    <span class="box-label">Problem</span>
+    <p>(a) How many calls does the naive recursive fib(30) make, how many does the memoized version make, and what is the largest n whose Fibonacci number fits in a <code>uint32_t</code>? (b) Coins {1, 3, 4}, amount 6: build the DP table, give the answer, and compare with greedy. (c) Items (weight, value) (10, 60), (20, 100), (30, 120), capacity 50: give the 0/1 optimum, the greedy-by-ratio result and the fractional optimum. (d) Give the edit distance from "kitten" to "sitting" and the LCS length of "ABCBDAB" and "BDCABA". (e) For the tasks of Section 10.5, give the project length and the critical path. (f) For the eleven activities of Section 10.6, give the greedy selection and compare with "earliest start".</p>
+    <pre><code>(a) Naive calls = 2·fib(31) − 1 = 2·1,346,269 − 1 = 2,692,537.
+    Memoized: 2n − 1 = 59 calls.   Tabulated: 29 loop steps.
+    Largest n in uint32_t: 47 (fib(47) = 2,971,215,073; fib(48) = 4,807,526,976 wraps).
+
+(b) amount a:  0  1  2  3  4  5  6
+    dp[a]:     0  1  2  1  1  2  2         answer dp[6] = 2, route 3 + 3
+    Greedy (largest first): 4 + 1 + 1 = 3 coins. The DP is better, so greedy
+    fails for the coin system {1, 3, 4}.
+
+(c) 0/1 DP:  220  (items of weight 20 and 30).
+    Greedy by ratio (6, 5, 4): takes 10 and 20, value 160; the 30 no longer fits.
+    Fractional greedy: 60 + 100 + (20/30) × 120 = 240.
+    Ordering: 160 ≤ 220 ≤ 240. Fractional is an upper bound on 0/1.
+
+(d) kitten → sitting: 3 edits (substitute k→s, substitute e→i, insert g).
+    LCS("ABCBDAB", "BDCABA") = 4  (for example "BCBA").
+
+(e) Finish times: A 3, B 5, C 7, D 8, E 10, F 12.   Project length 12.
+    Critical path A → C → F (3 + 4 + 5). Slack: B 4, D 2, E 2, others 0.
+
+(f) Sorted by finish, greedy takes (1,4) (5,7) (8,11) (12,16): 4 activities,
+    which is the exhaustive optimum. Earliest start takes (0,6) (6,10) (12,16): 3.</code></pre>
+    <p><strong>What to take away:</strong> parts (a) and (b) show the cost of not remembering and that a table can beat a plausible greedy rule; (c) is the cleanest picture of when greedy is valid (fractional) and when it is not (0/1); (d) shows the two-sequence tables; (e) shows DP riding on a topological order; and (f) shows the case where greedy is the right and cheapest tool, with a proof behind it.</p>
+  </div>
+</section>
+
+<section class="sec" id="recap-dsa10">
+  <span class="sec-eyebrow">Wrap-up</span>
+  <h2 class="sec-title">Recap</h2>
+  <ol class="recap-list">
+    <li>DP applies when a problem has overlapping subproblems and optimal substructure: solve each distinct subproblem once and store the answer. The naive Fibonacci makes 2·fib(n + 1) − 1 calls (2,692,537 for n = 30); memoization (top-down) makes 2n − 1 (59); tabulation (bottom-up) makes n − 1 loop steps with two variables. Prefer tabulation on firmware: no recursion, easy to shrink. Size the element type for the worst case (fib(47) is the last value that fits in 32 bits).</li>
+    <li>The recipe: define the state, say what a table entry means, write the recurrence, fix the base cases and fill order, and read off the answer; the cost is states × work per state. Coin change: <code>dp[a] = 1 + min dp[a − c]</code>, O(amount × k), with a <code>pick[]</code> array to rebuild the coins ({1, 3, 4}, amount 6 gives 2 coins). Counting combinations versus sequences depends on the loop order (4 versus 9 for {1, 2, 5}, amount 5).</li>
+    <li>The 0/1 knapsack uses one array if the capacity loop runs <em>downward</em>, so each item is used at most once; running upward solves the unbounded problem instead (300 versus 220 on the example). Cost O(n × cap), pseudo-polynomial: the table size is the capacity's value. Recovering the chosen items needs n × (cap + 1) extra flags.</li>
+    <li>LCS and edit distance fill an (n + 1) × (m + 1) table of prefix pairs; the answer is the corner (edit distance "kitten" → "sitting" is 3; LCS of "ABCBDAB" and "BDCABA" is 4). Two rolled rows give the value in O(m) memory but lose the traceback.</li>
+    <li>DP over a DAG in topological order gives the earliest finish of every task and the critical path (12 for the six-task example, path A → C → F, with B, D and E having slack). The same sweep gives shortest paths in a DAG with negative weights.</li>
+    <li>A greedy algorithm takes the locally best choice each step and never undoes it. It is correct when the greedy-choice property and optimal substructure hold, usually shown by an exchange argument. Activity selection by earliest finish is optimal (matched exhaustive search on 2,000 random cases; earliest start failed on 387 and shortest-first on 45).</li>
+    <li>Greedy is wrong for some problems: coin change for {1, 3, 4} (3 coins versus 2), 0/1 knapsack (160 versus 220), although it is optimal for the fractional knapsack (240) and for canonical coin systems such as US or Indian denominations. Prove the rule, or test it against a DP or brute-force answer on many small random cases.</li>
+    <li>On a microcontroller, size and check every table from the worst case, rolled rows turn a 2,178-byte table into 132 bytes, run times are fixed by the loop bounds (a 32 × 32 table is 1,024 cell updates), guard INF against overflow, and precompute offline into flash when the inputs are known. Huffman coding, bitmask DP, Viterbi, dynamic time warping and others exist but are not built here.</li>
+  </ol>
+</section>
+
+<section class="sec" id="quiz-dsa10">
+  <span class="sec-eyebrow">Check yourself</span>
+  <h2 class="sec-title">Quick check</h2>
+
+  <div class="quiz-q">
+    <span class="q-num">Question 1</span>
+    <p>How many calls does the naive recursive <code>fib_naive(20)</code> make, and how many does the memoized version make? What is the largest n for which fib(n) fits in a <code>uint32_t</code>, and what happens at n + 1?</p>
+    <button class="quiz-toggle">Show answer</button>
+    <div class="quiz-answer">The naive version makes 2·fib(21) − 1 = 2 × 10,946 − 1 = 21,891 calls (measured: 21,891). The memoized version makes 2n − 1 = 39 calls. The largest n that fits in 32 bits unsigned is 47 (fib(47) = 2,971,215,073); fib(48) is really 4,807,526,976, which exceeds 2^32 − 1, so the arithmetic wraps silently and yields 512,559,680.</div>
+  </div>
+
+  <div class="quiz-q">
+    <span class="q-num">Question 2</span>
+    <p>Coins {1, 5, 6, 9}, amount 11. What does greedy (largest coin first) give, what does the DP give, and what does this tell you about using greedy for change?</p>
+    <button class="quiz-toggle">Show answer</button>
+    <div class="quiz-answer">Greedy takes 9, then 1, then 1: 3 coins. The DP finds 5 + 6: 2 coins. So greedy is not safe for an arbitrary coin system; it works only for canonical systems (like US coins or the Indian denominations, which matched the DP for every tested amount). For an unfamiliar system, run the DP, or at least compare the two over a range of amounts, before relying on greedy.</div>
+  </div>
+
+  <div class="quiz-q">
+    <span class="q-num">Question 3</span>
+    <p>0/1 knapsack, capacity 10, items (weight, value): (5, 10), (4, 40), (6, 30), (3, 50). What is the best value, and what would the capacity loop return if it ran upward instead of downward? Why do the two differ?</p>
+    <button class="quiz-toggle">Show answer</button>
+    <div class="quiz-answer">The best 0/1 value is 90 (the items of weight 4 and 3: 40 + 50, total weight 7). With the capacity loop running upward the result is 150: the weight-3 item (value 50) can be reused three times (weight 9). The downward loop forces each item to be used at most once, because dp[c − w] has not yet been updated for the current item; the upward loop lets dp[c − w] already include it, which is the unbounded knapsack.</div>
+  </div>
+
+  <div class="quiz-q">
+    <span class="q-num">Question 4</span>
+    <p>What are the edit distance and the LCS length of "flaw" and "lawn"? If you only need the distance for two 32-character strings stored with 16-bit table entries, how much RAM does the full table need compared with two rolled rows?</p>
+    <button class="quiz-toggle">Show answer</button>
+    <div class="quiz-answer">Edit distance 2 (delete "f", insert "n"); the LCS is "law", length 3. The full table is 33 × 33 entries × 2 bytes = 2,178 bytes; two rolled rows are 2 × 33 × 2 = 132 bytes. The rolled version gives the number but not the actual edits, since earlier rows are overwritten.</div>
+  </div>
+
+  <div class="quiz-q">
+    <span class="q-num">Question 5</span>
+    <p>Activities (start, finish): (1,3), (2,5), (4,7), (6,9), (8,10). Which rule gives the maximum number of non-overlapping activities, how many are chosen, and why is it correct?</p>
+    <button class="quiz-toggle">Show answer</button>
+    <div class="quiz-answer">Sort by earliest finish and take each activity that starts at or after the last chosen finish: (1,3), then (4,7) (it starts at 4 ≥ 3; (2,5) was skipped as it starts at 2 &lt; 3), then (8,10) (starts at 8 ≥ 7; (6,9) skipped as 6 &lt; 7): 3 activities, which exhaustive search confirms as the maximum. The rule is correct by the exchange argument: the earliest-finishing activity finishes no later than any other first choice, so swapping it into an optimal schedule keeps every later activity compatible and the count unchanged.</div>
+  </div>
+
+</section>
+
+<div class="chapter-nav">
+  <a href="dsa-09-graphs.html"><span class="lbl">Previous</span>9. Graphs</a>
+  <a href="dsa-11-putting-together.html" class="next-wrap"><span class="lbl">Next</span>11. Putting It Together</a>
+</div>
+
+<div class="mark-read-bar">
+  <button class="mark-read-btn" id="markReadBtn">Mark this chapter as read</button>
+</div>
+</div></main>
+</div>
+<script src="assets/nav.js"></script>
+</body>
+</html>

@@ -780,6 +780,52 @@ var COURSE = {
             { id: "worked-problem-dsa7", title: "7.8 Worked problem" },
             { id: "recap-dsa7", title: "Recap" },
             { id: "quiz-dsa7", title: "Check yourself" }
+          ]},
+          { file: "dsa-08-trees-heaps.html", title: "8. Trees & Heaps", sections: [
+            { id: "tree-basics", title: "8.1 Trees: vocabulary & storage" },
+            { id: "traversals", title: "8.2 Traversals" },
+            { id: "bst", title: "8.3 Binary search trees" },
+            { id: "bst-shape", title: "8.4 Shape, balance & cost" },
+            { id: "heaps", title: "8.5 The binary heap" },
+            { id: "heap-sort", title: "8.6 Heap sort" },
+            { id: "priority-queues", title: "8.7 Priority queues & top-k" },
+            { id: "choosing-tree-structure", title: "8.8 Choosing; trees on a microcontroller" },
+            { id: "worked-problem-dsa8", title: "8.9 Worked problem" },
+            { id: "recap-dsa8", title: "Recap" },
+            { id: "quiz-dsa8", title: "Check yourself" }
+          ]},
+          { file: "dsa-09-graphs.html", title: "9. Graphs", sections: [
+            { id: "graph-basics", title: "9.1 What a graph is" },
+            { id: "graph-representations", title: "9.2 Storing a graph (matrix, list, CSR)" },
+            { id: "bfs", title: "9.3 Breadth-first search" },
+            { id: "dfs", title: "9.4 Depth-first search" },
+            { id: "topo-sort", title: "9.5 Topological sort" },
+            { id: "dijkstra", title: "9.6 Dijkstra's shortest paths" },
+            { id: "graphs-embedded", title: "9.7 Graphs on a microcontroller" },
+            { id: "worked-problem-dsa9", title: "9.8 Worked problem" },
+            { id: "recap-dsa9", title: "Recap" },
+            { id: "quiz-dsa9", title: "Check yourself" }
+          ]},
+          { file: "dsa-10-dp-greedy.html", title: "10. Dynamic Programming & Greedy", sections: [
+            { id: "dp-idea", title: "10.1 Memoization & tabulation" },
+            { id: "dp-recipe", title: "10.2 The DP recipe; coin change" },
+            { id: "knapsack", title: "10.3 0/1 knapsack, loop direction" },
+            { id: "sequences", title: "10.4 LCS & edit distance" },
+            { id: "dp-dag", title: "10.5 DP on a DAG: critical path" },
+            { id: "greedy", title: "10.6 Greedy & the exchange argument" },
+            { id: "greedy-vs-dp", title: "10.7 When greedy fails; choosing" },
+            { id: "dp-embedded", title: "10.8 DP & greedy on a microcontroller" },
+            { id: "worked-problem-dsa10", title: "10.9 Worked problem" },
+            { id: "recap-dsa10", title: "Recap" },
+            { id: "quiz-dsa10", title: "Check yourself" }
+          ]},
+          { file: "dsa-11-putting-together.html", title: "11. Putting It Together", sections: [
+            { id: "unified-picture", title: "11.1 The whole topic in one picture" },
+            { id: "five-questions", title: "11.2 Five questions before choosing" },
+            { id: "capstone", title: "11.3 Capstone: mesh sensor node core" },
+            { id: "where-next", title: "11.4 Where this topic leads next" },
+            { id: "recap-dsa11", title: "Recap" },
+            { id: "quiz-dsa11", title: "Check yourself" }
           ]}
         ] },
         { id: "pcb", title: "PCB Design Basics", chapters: [] }
